@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presensi Pengajar · BA Sudiang</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px 14px;color:#1e2433;font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(145deg,#f8c8b2,#fce2c4,#f5b8a3) fixed;min-height:100vh}
+main{max-width:520px;margin:auto}
+h1{font-size:23px;margin:0}h2{font-size:16px;margin:0 0 10px}
+section{background:rgba(255,249,244,.75);border:1px solid #fff;border-radius:22px;padding:20px;margin-top:14px}
+input,select,button{font:inherit;width:100%;height:48px;border-radius:14px;margin-top:8px}
+input,select{border:1px solid #e3b7a8;background:#fff;padding:0 14px}
+button{border:0;background:#c9503a;color:#fff;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6}
+#msg{font-weight:700;min-height:22px}.ok{color:#15803d}.bad{color:#be123c}
+.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid #eccfc3}
+nav{display:flex;gap:8px}nav button{background:#fff;color:#c9503a}nav button.aktif{background:#c9503a;color:#fff}
+h3{font-size:14px;margin:14px 0 0}.baris{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eccfc3}
+.baris a{background:#15803d;color:#fff;border-radius:10px;padding:8px 14px;text-decoration:none;font-weight:700;white-space:nowrap}
+canvas{display:block;margin:10px auto;max-width:100%}
+[hidden]{display:none!important}
+@media print{body{background:#fff}body *{visibility:hidden}#qr{visibility:visible;position:fixed;top:20mm;left:20mm}}
+</style>
+</head>
+<body>
+<main>
+<h1>Presensi Pengajar</h1>
+<div>Brain Academy Ruangguru Makassar Sudiang</div>
+<p id="msg" role="status"></p>
+
+<section id="guru" hidden>
+  <h2>Catat kehadiran</h2>
+  <div id="baru" hidden>Pertama kali di HP ini: pilih nama Anda. Pilihan ini hanya sekali.<select id="id"></select></div>
+  <button id="absen" hidden>Kirim presensi</button>
+</section>
+
+<section id="login" hidden>
+  <p>Pengajar: scan QR di kantor dengan kamera HP.</p>
+  <h2>Masuk admin</h2>
+  <input id="pw" type="password" placeholder="Password admin">
+  <button id="masuk">Masuk</button>
+</section>
+
+<div id="admin" hidden>
+  <nav><button data-tab="rekap">Rekap</button><button data-tab="wa">WA</button><button data-tab="atur">QR &amp; lokasi</button></nav>
+  <input id="tgl" type="date">
+  <section data-panel="rekap"><h2>Kehadiran</h2><div class="tbl"><table id="tabel"></table></div></section>
+  <section data-panel="wa" hidden><h2>Pesan WA pengajar</h2><div id="daftarWa"></div></section>
+  <section data-panel="atur" hidden><h2>QR untuk dipasang</h2><canvas id="qr"></canvas><button id="cetak">Cetak QR</button></section>
+  <section data-panel="atur" hidden><h2>Titik kantor</h2>Berdiri tepat di tempat QR dipasang, lalu tekan tombol ini.<button id="kal">Simpan lokasi saya sebagai titik kantor</button></section>
+</div>
+</main>
+<script>
+const API_URL = ''; // <-- URL Web App Apps Script (berakhiran /exec)
+const $ = id => document.getElementById(id);
+const key = new URLSearchParams(location.search).get('k');
+let token = '';
+
+function say(text, ok) { $('msg').textContent = text; $('msg').className = ok === undefined ? '' : ok ? 'ok' : 'bad'; }
+async function api(action, data) {
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, data }) });
+  return res.json();
+}
+// Ambil pembacaan GPS paling akurat selama maksimal 20 detik
+function lokasi() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('HP ini tidak mendukung GPS.'));
+    let best, done = false;
+    const finish = err => {
+      if (done) return; done = true;
+      navigator.geolocation.clearWatch(watch); clearTimeout(timer);
+      best ? resolve(best) : reject(new Error(err || 'Lokasi tidak didapat. Nyalakan GPS.'));
+    };
+    const watch = navigator.geolocation.watchPosition(p => {
+      const c = p.coords;
+      if (!best || c.accuracy < best.accuracy) best = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy };
+      say('Mencari lokasi… akurasi ±' + Math.round(best.accuracy) + ' m');
+      if (best.accuracy <= 5) finish();
+    }, e => finish(e.code === 1 ? 'Izin lokasi ditolak. Aktifkan di pengaturan browser.' : ''),
+    { enableHighAccuracy: true, maximumAge: 0 });
+    const timer = setTimeout(finish, 20000);
+  });
+}
+function device() {
+  let d = localStorage.getItem('device_guru');
+  if (!d) { d = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); localStorage.setItem('device_guru', d); }
+  return d;
+}
+async function run(button, job) {
+  button.disabled = true;
+  try { const r = await job(); if (r) say(r.message || '', r.ok); }
+  catch (e) { say(e.message || 'Gagal terhubung. Periksa internet.', false); }
+  button.disabled = false;
+}
+
+async function kirim() {
+  const pos = await lokasi();
+  const r = await api('absen', { key, id: $('id').value, device: device(), ...pos });
+  if (r.ok) $('baru').hidden = true;
+  return r;
+}
+$('absen').onclick = e => run(e.target, async () => {
+  if (!$('baru').hidden) {
+    if (!$('id').value) return { ok: false, message: 'Pilih nama dulu.' };
+    if (!confirm('Daftarkan HP ini atas nama ' + $('id').selectedOptions[0].text + '?')) return;
+  }
+  return kirim();
+});
+// Dipanggil saat QR dibuka: HP yang sudah dikenal langsung presensi
+function mulai() {
+  run($('absen'), async () => {
+    say('Memeriksa…');
+    const r = await api('cek', { key, device: device() });
+    if (!r.ok) return r;
+    $('absen').hidden = false;
+    if (r.dikenal) return kirim();
+    $('baru').hidden = false;
+    $('id').replaceChildren(new Option('Pilih nama', ''), ...r.daftar.map(x => new Option(x[1], x[0])));
+    say('');
+  });
+}
+
+// Ubah kalimat pesan WA di sini
+const PESAN = {
+  belum: ['Belum hadir', n => `Halo Kak ${n}, sekadar mengingatkan, presensi mengajar hari ini di Brain Academy Sudiang belum tercatat. Jika sudah tiba, mohon scan QR di kantor ya. Terima kasih.`],
+  hadir: ['Sudah hadir', n => `Halo Kak ${n}, terima kasih sudah hadir di Brain Academy Sudiang. Selamat mengajar, semoga kelasnya lancar!`],
+  pulang: ['Sudah pulang', n => `Halo Kak ${n}, terima kasih sudah mengajar hari ini di Brain Academy Sudiang. Hati-hati di jalan ya!`]
+};
+function daftarWa(r) {
+  const box = $('daftarWa');
+  box.textContent = r.hariIni ? '' : 'Pesan WA hanya untuk hari ini. Ganti tanggal ke hari ini.';
+  if (!r.hariIni) return;
+  Object.entries(PESAN).forEach(([status, [judul, isi]]) => {
+    const list = r.rows.filter(x => (x.pulang ? 'pulang' : x.datang ? 'hadir' : 'belum') === status);
+    const h = document.createElement('h3'); h.textContent = judul + ' (' + list.length + ')'; box.append(h);
+    list.forEach(x => {
+      const row = document.createElement('div'); row.className = 'baris';
+      const nama = document.createElement('span'); nama.textContent = x.nama;
+      const a = document.createElement(x.wa ? 'a' : 'span');
+      a.textContent = x.wa ? 'Kirim WA' : 'No WA kosong';
+      if (x.wa) { a.href = 'https://wa.me/' + x.wa + '?text=' + encodeURIComponent(isi(x.nama)); a.target = '_blank'; a.rel = 'noopener'; }
+      row.append(nama, a); box.append(row);
+    });
+  });
+}
+function buka(tab) {
+  document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== tab);
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('aktif', b.dataset.tab === tab));
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { buka(b.dataset.tab); if (b.dataset.tab !== 'atur') run(b, rekap); });
+buka('rekap');
+
+async function rekap() {
+  const r = await api('rekap', { token, tanggal: $('tgl').value });
+  if (!r.ok) return r;
+  const t = $('tabel'); t.textContent = '';
+  [['Nama', 'Datang', 'Pulang', 'Jarak'], ...r.rows.map(x => [x.nama, x.datang || '-', x.pulang || '-', x.jarak ? x.jarak + ' m' : '-'])]
+    .forEach(row => { const tr = t.insertRow(); row.forEach(v => tr.insertCell().textContent = v); });
+  daftarWa(r);
+  QRCode.toCanvas($('qr'), location.origin + location.pathname + '?k=' + r.key, { width: 280 });
+  say(r.rows.filter(x => x.datang).length + ' dari ' + r.rows.length + ' pengajar sudah presensi', true);
+}
+$('masuk').onclick = e => run(e.target, async () => {
+  const r = await api('login', { password: $('pw').value });
+  if (!r.ok) return r;
+  token = r.token; $('login').hidden = true; $('admin').hidden = false;
+  return rekap();
+});
+$('tgl').onchange = () => rekap();
+$('cetak').onclick = () => print();
+$('kal').onclick = e => run(e.target, async () => api('kalibrasi', { token, ...(await lokasi()) }));
+
+$(key ? 'guru' : 'login').hidden = false;
+if (key) mulai();
+</script>
+</body>
+</html>
