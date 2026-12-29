@@ -73,12 +73,18 @@ body{padding-bottom:76px}
   <div class="kartu bar"><span class="logo">BASud</span><div><b>Ruang Kelas</b><small>Admin Pengajar Ruangguru-Sudiang</small></div><img class="brand kecil kanan" alt="Brain Academy by Ruangguru"><b id="hari"></b><button id="keluarAdm">Keluar</button></div>
   <div class="bar"><div><h1>Dashboard Admin Pengajar</h1><p>Pantau kehadiran pengajar &amp; kirim pesan WhatsApp</p><p id="update"></p></div>
     <input id="tgl" type="date" class="kanan"><button id="kini">Hari ini</button><button id="segar">Refresh</button><button id="csv">Ekspor CSV</button></div>
-  <div class="bar"><button data-tab="daftar" class="aktif">Daftar Presensi &amp; WA</button><button data-tab="bulan">Rekap Bulanan</button><button data-tab="kode">QR Kantor</button><button data-tab="baru">+ Tambah Pengajar</button></div>
+  <div class="bar"><button data-tab="daftar" class="aktif">Daftar Presensi &amp; WA</button><button data-tab="jadwal">Jadwal</button><button data-tab="bulan">Rekap Bulanan</button><button data-tab="kode">QR Kantor</button><button data-tab="baru">+ Tambah Pengajar</button></div>
+  <div class="kartu" id="warning" style="border:2px solid #e11d48" role="alert" hidden></div>
   <div class="angka" id="angka"></div>
   <section class="kartu" data-panel="daftar">
     <div class="bar"><input id="cari" placeholder="Cari nama atau email pengajar" style="flex:1"><select id="saring"><option value="">Semua kehadiran</option><option>Belum Hadir</option><option>Hadir</option><option>Pulang</option></select><button id="reset">Reset</button></div>
     <div class="tbl"><table id="t1"></table></div>
   </section>
+  <section class="kartu" data-panel="jadwal" hidden><div class="bar">
+    <input id="jTgl" type="date"><b id="jHari"></b><select id="jGuru"></select><select id="jKelas"></select><input id="jJam" placeholder="Jam KBM pertama, cth 13:00" maxlength="5" autocomplete="off">
+    <input id="jMapel" placeholder="Mata pelajaran (opsional)"><button id="jSimpan" class="biru">Simpan jadwal</button></div>
+    <p>Isi <b>jam KBM pertama saja</b> untuk tiap pengajar per hari, dalam WITA (jam:menit).</p>
+    <div class="tbl"><table id="t3"></table></div></section>
   <section class="kartu" data-panel="bulan" hidden><div class="tbl"><table id="t2"></table></div></section>
   <section class="kartu" data-panel="baru" hidden><div class="bar">
     <input id="bNama" placeholder="Nama pengajar" autocomplete="off"><input id="bEmail" type="email" placeholder="Email" autocomplete="off">
@@ -193,13 +199,67 @@ function gambar() {
       const m = v => v === '' ? '-' : v + ' m';
       return [nama(x), x.datang || '-', x.pulang || '-', m(x.jarakDatang) + ' / ' + m(x.jarakPulang), status(x), x.statusWa || '-', a];
     }));
+  jadwalTampil();
   tabel($('t2'), ['Pengajar', 'Hari hadir bulan ' + data.tanggal.slice(0, 7)], r.map(x => [nama(x), String(x.bulan)]));
 }
+// Terlambat bila 10 menit setelah jam mulai KBM pengajar belum datang
+const TOLERANSI = 10;
+const menit = t => { const m = String(t).match(/(\d{1,2})[.:](\d{2})/); return m ? m[1] * 60 + +m[2] : null; };
+function cek(j) {
+  const x = data.rows.find(r => r.id === j.id), mulai = menit(j.jam);
+  if (mulai === null) return 'Format jam tidak terbaca';
+  if (x && x.datang) return menit(x.datang) > mulai + TOLERANSI ? 'Datang terlambat ' + x.datang : 'Hadir ' + x.datang;
+  return data.lampau || (data.hariIni && menit(data.sekarang) >= mulai + TOLERANSI) ? '⚠️ Belum datang' : 'Menunggu';
+}
+function pilihan(sel, list, awal) {
+  const lama = sel.value;
+  sel.replaceChildren(new Option(awal, ''), ...list.map(([v, t]) => new Option(t, v)));
+  sel.value = list.some(o => o[0] === lama) ? lama : '';
+}
+function jadwalTampil() {
+  pilihan($('jGuru'), data.rows.map(x => [x.id, x.nama]), 'Pilih pengajar');
+  pilihan($('jKelas'), data.kelas.map(n => [n, n]), data.kelas.length ? 'Pilih kelas' : 'Isi sheet data kelas dulu');
+  const list = [...data.jadwal].sort((a, b) => menit(a.jam) - menit(b.jam));
+  tabel($('t3'), ['Jam KBM (WITA)', 'Kelas', 'Pengajar', 'Mata pelajaran', 'Status', ''], list.map(j => {
+    const b = el('button', 'Hapus');
+    b.onclick = async () => {
+      if (!confirm('Hapus jadwal ' + j.nama + ', ' + j.kelas + '?')) return;
+      const r = await api('hapusJadwal', { token, tanggal: data.tanggal, ...j });
+      await muat(); say(r.message, r.ok);
+    };
+    return [j.jam, j.kelas, j.nama, j.mapel || '-', cek(j), b];
+  }));
+  const telat = list.filter(j => cek(j).startsWith('⚠'));
+  $('warning').hidden = !telat.length;
+  $('warning').replaceChildren(el('b', '⚠️ ' + telat.length + ' jadwal belum dihadiri pengajar'), ...telat.map(j => {
+    const d = el('div', j.nama + ', ' + j.kelas + ' (' + j.jam + ') '), x = data.rows.find(r => r.id === j.id);
+    if (data.hariIni && x && x.wa) {
+      const a = el('a', 'Ingatkan via WA'); a.target = '_blank'; a.rel = 'noopener';
+      a.href = 'https://wa.me/' + x.wa + '?text=' + encodeURIComponent(`Halo Kak ${x.nama}, jadwal mengajar kelas ${j.kelas} (${j.jam}) sudah dimulai dan presensi Kakak belum tercatat. Mohon segera konfirmasi ya. Terima kasih.`);
+      a.onclick = () => api('wa', { token, id: x.id, jenis: 'Pengingat jadwal' }).then(() => muat());
+      d.append(a);
+    }
+    return d;
+  }));
+}
+$('jTgl').onchange = () => {
+  $('jHari').textContent = $('jTgl').value ? new Date($('jTgl').value + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long' }) : '';
+  if ($('jTgl').value) { $('tgl').value = $('jTgl').value; muat(); }
+};
+$('jSimpan').onclick = async e => {
+  e.target.disabled = true; say('Menyimpan…');
+  const r = await api('jadwal', { token, tanggal: $('jTgl').value, id: $('jGuru').value, kelas: $('jKelas').value, jam: $('jJam').value, mapel: $('jMapel').value });
+  e.target.disabled = false;
+  if (r.keluar) keluarAdm();
+  if (r.ok) { $('jMapel').value = $('jJam').value = ''; await muat(); }
+  say(r.message, r.ok);
+};
 async function muat() {
   const r = await api('rekap', { token, tanggal: $('tgl').value });
   if (r.keluar) keluarAdm();
   if (!r.ok) return say(r.message, false);
-  data = r; $('tgl').value = r.tanggal; say('');
+  data = r; $('tgl').value = $('jTgl').value = r.tanggal; say('');
+  $('jHari').textContent = new Date(r.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long' });
   $('update').textContent = 'Diperbarui otomatis, terakhir ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Makassar' }) + ' WITA';
   gambar();
   QRCode.toCanvas($('qr'), location.origin + location.pathname + '?k=' + r.key, { width: 320 });
