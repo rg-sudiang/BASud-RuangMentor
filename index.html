@@ -73,13 +73,17 @@ body{padding-bottom:76px}
   <div class="kartu bar"><span class="logo">BASud</span><div><b>Ruang Kelas</b><small>Admin Pengajar Ruangguru-Sudiang</small></div><img class="brand kecil kanan" alt="Brain Academy by Ruangguru"><b id="hari"></b><button id="keluarAdm">Keluar</button></div>
   <div class="bar"><div><h1>Dashboard Admin Pengajar</h1><p>Pantau kehadiran pengajar &amp; kirim pesan WhatsApp</p><p id="update"></p></div>
     <input id="tgl" type="date" class="kanan"><button id="kini">Hari ini</button><button id="segar">Refresh</button><button id="csv">Ekspor CSV</button></div>
-  <div class="bar"><button data-tab="daftar" class="aktif">Daftar Presensi &amp; WA</button><button data-tab="bulan">Rekap Bulanan</button><button data-tab="kode">QR Kantor</button></div>
+  <div class="bar"><button data-tab="daftar" class="aktif">Daftar Presensi &amp; WA</button><button data-tab="bulan">Rekap Bulanan</button><button data-tab="kode">QR Kantor</button><button data-tab="baru">+ Tambah Pengajar</button></div>
   <div class="angka" id="angka"></div>
   <section class="kartu" data-panel="daftar">
     <div class="bar"><input id="cari" placeholder="Cari nama atau email pengajar" style="flex:1"><select id="saring"><option value="">Semua kehadiran</option><option>Belum Hadir</option><option>Hadir</option><option>Pulang</option></select><button id="reset">Reset</button></div>
     <div class="tbl"><table id="t1"></table></div>
   </section>
   <section class="kartu" data-panel="bulan" hidden><div class="tbl"><table id="t2"></table></div></section>
+  <section class="kartu" data-panel="baru" hidden><div class="bar">
+    <input id="bNama" placeholder="Nama pengajar" autocomplete="off"><input id="bEmail" type="email" placeholder="Email" autocomplete="off">
+    <input id="bWa" type="tel" placeholder="No WA (08...)" autocomplete="off"><input id="bPw" placeholder="Password (min. 6)" autocomplete="off">
+    <button id="simpan" class="biru">Simpan pengajar</button></div></section>
   <section class="kartu" data-panel="kode" hidden><canvas id="qr"></canvas><div><button id="cetak">Cetak QR</button></div></section>
 </main>
 <p id="msg" role="status"></p>
@@ -209,6 +213,14 @@ $('masukAdm').onclick = async e => {
   token = r.token; $('pwa').value = ''; layar('admin'); muat(); timer = setInterval(muat, 60000);
 };
 $('keluarAdm').onclick = keluarAdm;
+$('simpan').onclick = async e => {
+  e.target.disabled = true; say('Menyimpan…');
+  const r = await api('tambah', { token, nama: $('bNama').value, email: $('bEmail').value, wa: $('bWa').value, password: $('bPw').value });
+  e.target.disabled = false;
+  if (r.keluar) keluarAdm();
+  if (r.ok) { ['bNama', 'bEmail', 'bWa', 'bPw'].forEach(i => $(i).value = ''); await muat(); }
+  say(r.message, r.ok);
+};
 $('tgl').onchange = $('segar').onclick = () => muat();
 $('kini').onclick = () => { $('tgl').value = ''; muat(); };
 $('cari').oninput = $('saring').onchange = gambar;
