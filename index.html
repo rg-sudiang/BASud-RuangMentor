@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Presensi Pengajar · BA Sudiang</title>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:20px 14px;color:#1e2433;font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(145deg,#f8c8b2,#fce2c4,#f5b8a3) fixed;min-height:100vh}
@@ -53,7 +53,7 @@ canvas{display:block;margin:10px auto;max-width:100%}
 </div>
 </main>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbxq0uAuPpQL_o00JvEqBfuVDbwVi364AixfCqwz1__RnyFc_wBC_O6WuhptjuzG3iwRmQ/exec'; // <-- URL Web App Apps Script (berakhiran /exec)
+const API_URL = ''; // <-- URL Web App Apps Script (berakhiran /exec)
 const $ = id => document.getElementById(id);
 const key = new URLSearchParams(location.search).get('k');
 let token = '';
