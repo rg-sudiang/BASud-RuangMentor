@@ -45,16 +45,15 @@ canvas{display:block;margin:10px auto;max-width:100%}
 </section>
 
 <div id="admin" hidden>
-  <nav><button data-tab="rekap">Rekap</button><button data-tab="wa">WA</button><button data-tab="atur">QR &amp; lokasi</button></nav>
+  <nav><button data-tab="rekap">Rekap</button><button data-tab="wa">WA</button><button data-tab="atur">QR</button></nav>
   <input id="tgl" type="date">
   <section data-panel="rekap"><h2>Kehadiran</h2><div class="tbl"><table id="tabel"></table></div></section>
   <section data-panel="wa" hidden><h2>Pesan WA pengajar</h2><div id="daftarWa"></div></section>
   <section data-panel="atur" hidden><h2>QR untuk dipasang</h2><canvas id="qr"></canvas><button id="cetak">Cetak QR</button></section>
-  <section data-panel="atur" hidden><h2>Titik kantor</h2>Berdiri tepat di tempat QR dipasang, lalu tekan tombol ini.<button id="kal">Simpan lokasi saya sebagai titik kantor</button></section>
 </div>
 </main>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbxq0uAuPpQL_o00JvEqBfuVDbwVi364AixfCqwz1__RnyFc_wBC_O6WuhptjuzG3iwRmQ/exec'; // <-- URL Web App Apps Script (berakhiran /exec)
+const API_URL = ''; // <-- URL Web App Apps Script (berakhiran /exec)
 const $ = id => document.getElementById(id);
 const key = new URLSearchParams(location.search).get('k');
 let token = '';
@@ -171,7 +170,7 @@ $('masuk').onclick = e => run(e.target, async () => {
 });
 $('tgl').onchange = () => rekap();
 $('cetak').onclick = () => print();
-$('kal').onclick = e => run(e.target, async () => api('kalibrasi', { token, ...(await lokasi()) }));
+
 
 $(key ? 'guru' : 'login').hidden = false;
 if (key) mulai();
