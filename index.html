@@ -4,44 +4,49 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Presensi Pengajar · BA Sudiang</title>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px 14px;color:#1e2433;font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(145deg,#f8c8b2,#fce2c4,#f5b8a3) fixed;min-height:100vh}
+body{margin:0;padding:20px 14px;color:#1e2433;font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(145deg,#cfe0fc,#e4f0ff,#bcd6fb) fixed;min-height:100vh}
 main{max-width:520px;margin:auto}
 h1{font-size:23px;margin:0}h2{font-size:16px;margin:0 0 10px}
-section{background:rgba(255,249,244,.75);border:1px solid #fff;border-radius:22px;padding:20px;margin-top:14px}
+section{background:rgba(255,255,255,.65);border:1px solid #fff;border-radius:22px;padding:20px;margin-top:14px}
 input,select,button{font:inherit;width:100%;height:48px;border-radius:14px;margin-top:8px}
-input,select{border:1px solid #e3b7a8;background:#fff;padding:0 14px}
-button{border:0;background:#c9503a;color:#fff;font-weight:700;cursor:pointer}
+input,select{border:1px solid #c5d9f5;background:#fff;padding:0 14px}
+button{border:0;background:#2b7de9;color:#fff;font-weight:700;cursor:pointer}
 button:disabled{opacity:.6}
 #msg{font-weight:700;min-height:22px}.ok{color:#15803d}.bad{color:#be123c}
-.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid #eccfc3}
-nav{display:flex;gap:8px}nav button{background:#fff;color:#c9503a}nav button.aktif{background:#c9503a;color:#fff}
-h3{font-size:14px;margin:14px 0 0}.baris{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eccfc3}
+.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid #d5e3f7}
+nav{display:flex;gap:8px}nav button{background:#fff;color:#2b7de9}nav button.aktif{background:#2b7de9;color:#fff}
+h3{font-size:14px;margin:14px 0 0}.baris{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #d5e3f7}
 .baris a{background:#15803d;color:#fff;border-radius:10px;padding:8px 14px;text-decoration:none;font-weight:700;white-space:nowrap}
 canvas{display:block;margin:10px auto;max-width:100%}
+#home{text-align:center;padding:30px 22px;margin-top:max(0px,calc((100vh - 640px)/2))}
+.logo{width:84px;height:84px;margin:0 auto 18px;border-radius:24px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:19px;background:linear-gradient(135deg,#5aa0f5,#2b7de9);box-shadow:0 12px 24px rgba(43,125,233,.35)}
+#home h1{font-size:28px}#home p{margin:4px 0;color:#5f6b80}
+#scan{background:linear-gradient(135deg,#f5b400,#d99a00);color:#33270a;height:62px;font-size:17px;margin-top:22px}
+video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;margin-top:12px;background:#000}
+.pisah{display:flex;align-items:center;gap:10px;margin:20px 0 6px;color:#5f6b80;font-size:13px}.pisah::before,.pisah::after{content:"";flex:1;height:1px;background:#b9c9e0}
+#pw,#masuk,#home select,#absen{font-size:16px;height:52px}
 [hidden]{display:none!important}
 @media print{body{background:#fff}body *{visibility:hidden}#qr{visibility:visible;position:fixed;top:20mm;left:20mm}}
 </style>
 </head>
 <body>
 <main>
-<h1>Presensi Pengajar</h1>
-<div>Brain Academy Ruangguru Makassar Sudiang</div>
-<p id="msg" role="status"></p>
-
-<section id="guru" hidden>
-  <h2>Catat kehadiran</h2>
+<section id="home">
+  <div class="logo">BASud</div>
+  <h1 id="sapa">Halo</h1>
+  <p>Ruang Kelas - Presensi Pengajar</p>
+  <p id="msg" role="status"></p>
+  <button id="scan">📷 Scan Presensi</button>
+  <video id="video" playsinline muted hidden></video>
   <div id="baru" hidden>Pertama kali di HP ini: pilih nama Anda. Pilihan ini hanya sekali.<select id="id"></select></div>
   <button id="absen" hidden>Kirim presensi</button>
-</section>
-
-<section id="login" hidden>
-  <p>Pengajar: scan QR di kantor dengan kamera HP.</p>
-  <h2>Masuk admin</h2>
+  <div class="pisah">atau masuk Dashboard</div>
   <input id="pw" type="password" placeholder="Password admin">
-  <button id="masuk">Masuk</button>
+  <button id="masuk">📊 Dashboard</button>
 </section>
 
 <div id="admin" hidden>
@@ -53,9 +58,9 @@ canvas{display:block;margin:10px auto;max-width:100%}
 </div>
 </main>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbxq0uAuPpQL_o00JvEqBfuVDbwVi364AixfCqwz1__RnyFc_wBC_O6WuhptjuzG3iwRmQ/exec'; // <-- URL Web App Apps Script (berakhiran /exec)
+const API_URL = 'https://script.google.com/macros/s/AKfycbxq0uAuPpQL_o00JvEqBfuVDbwVi364AixfCqwz1__RnyFc_wBC_O6WuhptjuzG3iwRmQ/exec';
 const $ = id => document.getElementById(id);
-const key = new URLSearchParams(location.search).get('k');
+let key = new URLSearchParams(location.search).get('k');
 let token = '';
 
 function say(text, ok) { $('msg').textContent = text; $('msg').className = ok === undefined ? '' : ok ? 'ok' : 'bad'; }
@@ -165,14 +170,50 @@ async function rekap() {
 $('masuk').onclick = e => run(e.target, async () => {
   const r = await api('login', { password: $('pw').value });
   if (!r.ok) return r;
-  token = r.token; $('login').hidden = true; $('admin').hidden = false;
+  token = r.token; stop(); $('home').hidden = true; $('admin').prepend($('msg')); $('admin').hidden = false;
   return rekap();
 });
 $('tgl').onchange = () => rekap();
 $('cetak').onclick = () => print();
 
 
-$(key ? 'guru' : 'login').hidden = false;
+const jamKini = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Makassar' }).format(new Date()));
+$('sapa').textContent = jamKini < 12 ? 'Good Morning' : jamKini < 18 ? 'Good Afternoon' : 'Good Evening';
+
+let stream;
+function stop() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $('video').hidden = true; $('scan').textContent = '📷 Scan Presensi';
+}
+$('scan').onclick = async () => {
+  if (stream) return stop();
+  $('scan').disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = $('video'); v.srcObject = stream; v.hidden = false; await v.play();
+    $('scan').textContent = 'Tutup kamera';
+    say('Arahkan kamera ke QR di kantor');
+    baca();
+  } catch (_) { stop(); say('Kamera tidak bisa dibuka. Izinkan akses kamera, lalu coba lagi di Chrome atau Safari.', false); }
+  $('scan').disabled = false;
+};
+const kanvas = document.createElement('canvas');
+function baca() {
+  if (!stream) return;
+  const v = $('video');
+  if (v.videoWidth) {
+    kanvas.width = v.videoWidth; kanvas.height = v.videoHeight;
+    const g = kanvas.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, 0, 0);
+    const hasil = jsQR(g.getImageData(0, 0, kanvas.width, kanvas.height).data, kanvas.width, kanvas.height);
+    if (hasil) {
+      let k; try { k = new URL(hasil.data).searchParams.get('k'); } catch (_) {}
+      if (k) { key = k; stop(); return mulai(); }
+      say('Itu bukan QR presensi.', false);
+    }
+  }
+  requestAnimationFrame(baca);
+}
 if (key) mulai();
 </script>
 </body>
