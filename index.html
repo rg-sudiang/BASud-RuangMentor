@@ -39,6 +39,7 @@ body{padding-bottom:76px}
 [data-theme=dark] :is(td,th){border-color:#304469}
 [data-theme=dark] td a{color:#7fb0ff}[data-theme=dark] .ok{color:#4ade80}[data-theme=dark] .bad{color:#fb7185}
 [data-theme=dark] .angka b{filter:brightness(1.4)}
+.disiplin,.normal,.telat{color:#fff;border-radius:8px;padding:4px 10px;display:inline-block}.disiplin{background:#15803d}.normal{background:#1d5fd1}.telat{background:#c81e3a}
 [hidden]{display:none!important}
 @media print{body{background:#fff}body *{visibility:hidden}#qr{visibility:visible;position:fixed;top:20mm;left:20mm}}
 </style>
@@ -189,7 +190,7 @@ function gambar() {
   [['Total pengajar', r.length, '#475569'], ['Sudah hadir', r.filter(x => x.datang).length, '#16a34a'], ['Belum hadir', r.filter(x => !x.datang).length, '#d97706'], ['Sudah pulang', r.filter(x => x.pulang).length, '#e11d48']].forEach(([l, n, c]) => {
     const d = el('div', l); d.className = 'kartu'; d.style.setProperty('--c', c); d.append(el('b', n)); $('angka').append(d);
   });
-  tabel($('t1'), ['Pengajar', 'Jam datang', 'Jam pulang', 'Jarak datang / pulang', 'Status', 'Status WA', 'Pesan WA'],
+  tabel($('t1'), ['Pengajar', data.hariIni ? 'Jadwal hari ini' : 'Jadwal', 'Jam kelas', 'Jam datang', 'Jam pulang', 'Jarak datang / pulang', 'Status', 'Keterangan', 'Status WA', 'Pesan WA'],
     r.filter(x => (x.nama + x.id).toLowerCase().includes(q) && (!s || status(x) === s)).map(x => {
       let a = '-';
       if (data.hariIni && x.wa) {
@@ -197,7 +198,8 @@ function gambar() {
         a.onclick = () => api('wa', { token, id: x.id, jenis: status(x) }).then(() => muat());
       }
       const m = v => v === '' ? '-' : v + ' m';
-      return [nama(x), x.datang || '-', x.pulang || '-', m(x.jarakDatang) + ' / ' + m(x.jarakPulang), status(x), x.statusWa || '-', a];
+      const j = jadwalDari(x.id);
+      return [nama(x), j ? j.kelas : data.hariIni ? 'Tidak ada sesi KBM hari ini' : 'Tidak ada sesi KBM', j ? j.jam : '-', x.datang || '-', x.pulang || '-', m(x.jarakDatang) + ' / ' + m(x.jarakPulang), status(x), label(x), x.statusWa || '-', a];
     }));
   jadwalTampil();
   tabel($('t2'), ['Pengajar', 'Hari hadir bulan ' + data.tanggal.slice(0, 7)], r.map(x => [nama(x), String(x.bulan)]));
@@ -205,10 +207,24 @@ function gambar() {
 // Terlambat bila 10 menit setelah jam mulai KBM pengajar belum datang
 const TOLERANSI = 10;
 const menit = t => { const m = String(t).match(/(\d{1,2})[.:](\d{2})/); return m ? m[1] * 60 + +m[2] : null; };
+// Minimal 10 menit sebelum kelas: disiplin; sampai jam kelas: normal; lewat: terlambat
+function keterangan(datang, jamKelas) {
+  const d = menit(datang), m = menit(jamKelas);
+  if (d === null || m === null) return ['-', ''];
+  if (d <= m - 10) return ['DISIPLIN', 'disiplin'];
+  return d <= m ? ['Kehadiran Normal', 'normal'] : ['TERLAMBAT', 'telat'];
+}
+const jadwalDari = id => data.jadwal.filter(j => j.id === id).sort((a, b) => menit(a.jam) - menit(b.jam))[0];
+function label(x) {
+  const j = jadwalDari(x.id);
+  if (!j) return '-';
+  const [teks, kelas] = keterangan(x.datang, j.jam), e = el('b', teks);
+  e.className = kelas; return e;
+}
 function cek(j) {
   const x = data.rows.find(r => r.id === j.id), mulai = menit(j.jam);
   if (mulai === null) return 'Format jam tidak terbaca';
-  if (x && x.datang) return menit(x.datang) > mulai + TOLERANSI ? 'Datang terlambat ' + x.datang : 'Hadir ' + x.datang;
+  if (x && x.datang) return keterangan(x.datang, j.jam)[0] + ' (' + x.datang + ')';
   return data.lampau || (data.hariIni && menit(data.sekarang) >= mulai + TOLERANSI) ? '⚠️ Belum datang' : 'Menunggu';
 }
 function pilihan(sel, list, awal) {
@@ -293,8 +309,8 @@ all('[data-tab]').forEach(b => b.onclick = () => {
 $('csv').onclick = () => {
   if (!data) return;
   const sel = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
-  const isi = [['Tanggal', 'Email', 'Nama', 'Datang', 'Pulang', 'Jarak datang (m)', 'Jarak pulang (m)', 'Status'],
-    ...data.rows.map(x => [data.tanggal, x.id, x.nama, x.datang, x.pulang, x.jarakDatang, x.jarakPulang, status(x)])].map(r => r.map(sel).join(',')).join('\n');
+  const isi = [['Tanggal', 'Email', 'Nama', 'Kelas', 'Jam kelas', 'Keterangan', 'Datang', 'Pulang', 'Jarak datang (m)', 'Jarak pulang (m)', 'Status'],
+    ...data.rows.map(x => [data.tanggal, x.id, x.nama, jadwalDari(x.id)?.kelas || '', jadwalDari(x.id)?.jam || '', jadwalDari(x.id) ? keterangan(x.datang, jadwalDari(x.id).jam)[0] : '', x.datang, x.pulang, x.jarakDatang, x.jarakPulang, status(x)])].map(r => r.map(sel).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + isi], { type: 'text/csv' })); a.download = 'presensi-' + data.tanggal + '.csv'; a.click();
 };
 function tema(t) {
