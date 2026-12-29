@@ -40,6 +40,7 @@ body{padding-bottom:76px}
 [data-theme=dark] td a{color:#7fb0ff}[data-theme=dark] .ok{color:#4ade80}[data-theme=dark] .bad{color:#fb7185}
 [data-theme=dark] .angka b{filter:brightness(1.4)}
 .disiplin,.normal,.telat{color:#fff;border-radius:8px;padding:4px 10px;display:inline-block}.disiplin{background:#15803d}.normal{background:#1d5fd1}.telat{background:#c81e3a}
+[data-theme=dark] .angka .kartu{border-bottom-color:var(--c)}
 [hidden]{display:none!important}
 @media print{body{background:#fff}body *{visibility:hidden}#qr{visibility:visible;position:fixed;top:20mm;left:20mm}}
 </style>
@@ -86,7 +87,7 @@ body{padding-bottom:76px}
     <input id="jMapel" placeholder="Mata pelajaran (opsional)"><button id="jSimpan" class="biru">Simpan jadwal</button></div>
     <p>Isi <b>jam KBM pertama saja</b> untuk tiap pengajar per hari, dalam WITA (jam:menit).</p>
     <div class="tbl"><table id="t3"></table></div></section>
-  <section class="kartu" data-panel="bulan" hidden><div class="tbl"><table id="t2"></table></div></section>
+  <section class="kartu" data-panel="bulan" hidden><div class="bar"><select id="rBulan" aria-label="Bulan"></select><select id="rMinggu" aria-label="Minggu"></select></div><div class="tbl"><table id="t2"></table></div></section>
   <section class="kartu" data-panel="baru" hidden><div class="bar">
     <input id="bNama" placeholder="Nama pengajar" autocomplete="off"><input id="bEmail" type="email" placeholder="Email" autocomplete="off">
     <input id="bWa" type="tel" placeholder="No WA (08...)" autocomplete="off"><input id="bPw" placeholder="Password (min. 6)" autocomplete="off">
@@ -202,7 +203,7 @@ function gambar() {
       return [nama(x), j ? j.kelas : data.hariIni ? 'Tidak ada sesi KBM hari ini' : 'Tidak ada sesi KBM', j ? j.jam : '-', x.datang || '-', x.pulang || '-', m(x.jarakDatang) + ' / ' + m(x.jarakPulang), status(x), label(x), x.statusWa || '-', a];
     }));
   jadwalTampil();
-  tabel($('t2'), ['Pengajar', 'Hari hadir bulan ' + data.tanggal.slice(0, 7)], r.map(x => [nama(x), String(x.bulan)]));
+  rekapTampil();
 }
 // Terlambat bila 10 menit setelah jam mulai KBM pengajar belum datang
 const TOLERANSI = 10;
@@ -270,6 +271,59 @@ $('jSimpan').onclick = async e => {
   if (r.ok) { $('jMapel').value = $('jJam').value = ''; await muat(); }
   say(r.message, r.ok);
 };
+// Minggu berjalan Senin-Minggu dan masuk ke bulan yang memuat hari Kamisnya (mayoritas hari)
+let bln = null;
+const HARI = 864e5;
+const iso = t => new Date(t).toISOString().slice(0, 10);
+function mingguBulan(bulan) {
+  const [y, m] = bulan.split('-').map(Number), awal = Date.UTC(y, m - 1, 1);
+  let kamis = awal + (4 - new Date(awal).getUTCDay() + 7) % 7 * HARI;
+  const hasil = [];
+  for (; new Date(kamis).getUTCMonth() === m - 1; kamis += 7 * HARI) hasil.push([iso(kamis - 3 * HARI), iso(kamis + 3 * HARI)]);
+  return hasil;
+}
+function isiMinggu() {
+  const tgl = s => new Date(s + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  $('rMinggu').replaceChildren(new Option('Semua minggu', 0),
+    ...mingguBulan($('rBulan').value).map(([a, b], i) => new Option(`Minggu ${i + 1} (${tgl(a)} - ${tgl(b)})`, i + 1)));
+}
+function isiBulan() {
+  // Bulan berjalan = bulan dari hari Kamis pada minggu ini
+  const hariIni = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Makassar' }).format(new Date()));
+  const kamis = new Date(hariIni + (3 - (new Date(hariIni).getUTCDay() + 6) % 7) * HARI);
+  for (let i = 0; i < 12; i++) {
+    const t = new Date(Date.UTC(kamis.getUTCFullYear(), kamis.getUTCMonth() - i, 1));
+    $('rBulan').add(new Option(t.toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' }), iso(t).slice(0, 7)));
+  }
+  isiMinggu();
+}
+isiBulan();
+function rekapTampil() {
+  if (!data) return;
+  if (!bln) return tabel($('t2'), ['Memuat rekap…'], []);
+  const w = +$('rMinggu').value, pekan = mingguBulan($('rBulan').value)[w - 1];
+  const masuk = r => !pekan || (r.tgl >= pekan[0] && r.tgl <= pekan[1]);
+  const hadir = bln.hadir.filter(masuk), jadwal = bln.jadwal.filter(masuk);
+  tabel($('t2'), ['Pengajar', 'Hari hadir', 'Disiplin', 'Kehadiran Normal', 'Terlambat'], data.rows.map(x => {
+    const h = hadir.filter(r => r.id === x.id), n = { disiplin: 0, normal: 0, telat: 0 };
+    h.forEach(r => {
+      const j = jadwal.find(k => k.id === x.id && k.tgl === r.tgl);
+      const kelas = j ? keterangan(r.datang, j.jam)[1] : '';
+      if (kelas) n[kelas]++;
+    });
+    return [nama(x), String(h.length), ...Object.entries(n).map(([k, v]) => { const e = el('b', v); e.className = k; return e; })];
+  }));
+}
+async function muatBulan() {
+  const pilih = $('rBulan').value;
+  const r = await api('rekapBulan', { token, dari: mingguBulan(pilih)[0][0], sampai: mingguBulan(pilih).at(-1)[1] });
+  if (r.keluar) return keluarAdm();
+  if (!r.ok) return say(r.message, false);
+  if (pilih !== $('rBulan').value) return;
+  bln = r; rekapTampil();
+}
+$('rBulan').onchange = () => { isiMinggu(); bln = null; rekapTampil(); muatBulan(); };
+$('rMinggu').onchange = rekapTampil;
 async function muat() {
   const r = await api('rekap', { token, tanggal: $('tgl').value });
   if (r.keluar) keluarAdm();
@@ -278,6 +332,7 @@ async function muat() {
   $('jHari').textContent = new Date(r.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long' });
   $('update').textContent = 'Diperbarui otomatis, terakhir ' + new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Makassar' }) + ' WITA';
   gambar();
+  muatBulan();
   QRCode.toCanvas($('qr'), location.origin + location.pathname + '?k=' + r.key, { width: 320 });
 }
 function keluarAdm() { clearInterval(timer); token = ''; data = null; layar('home'); }
