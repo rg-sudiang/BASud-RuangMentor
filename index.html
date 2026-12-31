@@ -75,7 +75,7 @@ body{padding-bottom:76px}
   <div class="kartu bar"><span class="logo">BASud</span><div><b>Ruang Kelas</b><small>Admin Pengajar Ruangguru-Sudiang</small></div><img class="brand kecil kanan" alt="Brain Academy by Ruangguru"><b id="hari"></b><button id="keluarAdm">Keluar</button></div>
   <div class="bar"><div><h1>Dashboard Admin Pengajar</h1><p>Pantau kehadiran pengajar &amp; kirim pesan WhatsApp</p><p id="update"></p></div>
     <input id="tgl" type="date" class="kanan"><button id="kini">Hari ini</button><button id="segar">Refresh</button><button id="csv">Ekspor CSV</button></div>
-  <div class="bar"><button data-tab="daftar" class="aktif">Daftar Presensi &amp; WA</button><button data-tab="jadwal">Jadwal</button><button data-tab="bulan">Rekap Bulanan</button><button data-tab="kode">QR Kantor</button><button data-tab="baru">+ Tambah Pengajar</button></div>
+  <div class="bar"><button data-tab="daftar" class="aktif">Daftar Presensi &amp; WA</button><button data-tab="bulan">Rekap Bulanan</button><button data-tab="kode">QR Kantor</button><button data-tab="baru">+ Tambah Pengajar</button><button data-tab="jadwal">+ Tambah Jadwal</button></div>
   <div class="kartu" id="warning" style="border:2px solid #e11d48" role="alert" hidden></div>
   <div class="angka" id="angka"></div>
   <section class="kartu" data-panel="daftar">
@@ -192,7 +192,9 @@ function gambar() {
     const d = el('div', l); d.className = 'kartu'; d.style.setProperty('--c', c); d.append(el('b', n)); $('angka').append(d);
   });
   tabel($('t1'), ['Pengajar', data.hariIni ? 'Jadwal hari ini' : 'Jadwal', 'Jam kelas', 'Jam datang', 'Jam pulang', 'Jarak datang / pulang', 'Status', 'Keterangan', 'Status WA', 'Pesan WA'],
-    r.filter(x => (x.nama + x.id).toLowerCase().includes(q) && (!s || status(x) === s)).map(x => {
+    r.filter(x => (x.nama + x.id).toLowerCase().includes(q) && (!s || status(x) === s))
+      // Yang sudah scan di atas, scan terbaru paling atas
+      .sort((a, b) => (b.pulang || b.datang).localeCompare(a.pulang || a.datang)).map(x => {
       let a = '-';
       if (data.hariIni && x.wa) {
         a = el('a', 'Kirim WA'); a.href = 'https://wa.me/' + x.wa + '?text=' + encodeURIComponent(pesan(x)); a.target = '_blank'; a.rel = 'noopener';
@@ -311,8 +313,9 @@ function rekapTampil() {
       const kelas = j ? keterangan(r.datang, j.jam)[1] : '';
       if (kelas) n[kelas]++;
     });
-    return [nama(x), String(h.length), ...Object.entries(n).map(([k, v]) => { const e = el('b', v); e.className = k; return e; })];
-  }));
+    return { x, h, n };
+  }).sort((a, b) => b.n.telat - a.n.telat).map(({ x, h, n }) =>
+    [nama(x), String(h.length), ...Object.entries(n).map(([k, v]) => { const e = el('b', v); e.className = k; return e; })]));
 }
 async function muatBulan() {
   const pilih = $('rBulan').value;
